@@ -31,6 +31,7 @@ async function run(){
  await act(async()=>{ui=create(createElement(FloatingChat,{...props,now:310,open:true}));});
  assert.equal(draft().props.value,'Continue to the next stop','remount restores draft');
  await act(async()=>ui.root.findByType('form').props.onSubmit({preventDefault(){}}));
+ saved.push(...JSON.parse((globalThis as {sessionStorage:{getItem:(key:string)=>string|null}}).sessionStorage.getItem('marswalk_demo_messages_v1')??'[]'));
  assert.equal(saved.length,1);assert.equal(saved[0].direction,'downlink');assert.equal(saved[0].deliveredAtSimTime,610);assert.equal(draft().props.value,'');
  await act(async()=>ui.update(createElement(FloatingChat,{...props,messages:[message,...saved],now:609,side:'mars',open:false})));
  assert.equal(launcher().props['aria-label'],'Open chat','own sent message is not incoming');

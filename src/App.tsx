@@ -74,8 +74,9 @@ export interface PersistedMissionState {
 }
 
 function readPersistedMission(): PersistedMissionState | null {
+  if (typeof sessionStorage === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(MISSION_STATE_KEY);
+    const raw = sessionStorage.getItem(MISSION_STATE_KEY);
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<PersistedMissionState>;
     if (
@@ -242,7 +243,7 @@ export default function App({initialMission,shared=false}: {initialMission?: Per
     };
     missionToSave.current = snapshot;
     try {
-      localStorage.setItem(MISSION_STATE_KEY, JSON.stringify(snapshot));
+      sessionStorage.setItem(MISSION_STATE_KEY, JSON.stringify(snapshot));
     } catch (error) {
       console.error('Could not persist the current mission state:', error);
     }
