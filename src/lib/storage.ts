@@ -1,8 +1,38 @@
-import {apiRequest as api} from './apiClient';
-// Shared mission API persistence
-// Stores scientific observations, delayed communication messages, and field tasks.
-// Safely migrates existing localStorage entries without deletion.
-// Provides validated JSON import / export and explicit error handling.
+const STORAGE_KEYS = {
+  observations: 'marswalk_demo_observations_v1',
+  messages: 'marswalk_demo_messages_v1',
+  tasks: 'marswalk_demo_tasks_v1',
+} as const;
+
+function readSession<T>(key: string, fallback: T): T {
+  if (typeof sessionStorage === 'undefined') return fallback;
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? JSON.parse(raw) as T : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeSession<T>(key: string, value: T): void {
+  if (typeof sessionStorage === 'undefined') return;
+  sessionStorage.setItem(key, JSON.stringify(value));
+}
+
+function upsertSession<T extends { id: string }>(key: string, value: T): void {
+  const records = readSession<T[]>(key, []);
+  const index = records.findIndex(record => record.id === value.id);
+  if (index < 0) records.push(value);
+  else records[index] = value;
+  writeSession(key, records);
+}
+
+function removeSession<T extends { id: string }>(key: string, ids: string[]): void {
+  const removed = new Set(ids);
+  writeSession(key, readSession<T[]>(key, []).filter(record => !removed.has(record.id)));
+}
+// Session-scoped demo records for observations, delayed messages, and field tasks.
+// Provides validated JSON import / export without a server or database.
 //
 // Note: Archival NASA images and orbital HiRISE tiles require network connectivity on first fetch.
 
@@ -141,32 +171,17 @@ export interface ExportDataPayload {
   };
 }
 
-// Legacy import is explicit only; fresh databases start empty.
-export const getStoredMission = <T,>() => api<T | null>('mission');
-export const saveStoredMission = (value: unknown) => api('mission','PUT',value);
-export async function migrateLegacyNotebook(): Promise<number> {
-  if(typeof window === 'undefined') return 0;
-  const health = await api<{databaseId:string}>('health');
-  const migrationKey = `marswalk_sqlite_migrated_${health.databaseId}`;
-  if(localStorage.getItem(migrationKey)) return 0;
-  const legacy = await import('./legacyStorage');
-  await legacy.migrateLegacyNotebook();
-  const [observations,messages,tasks] = await Promise.all([legacy.getAllObservations(),legacy.getAllMessages(),legacy.getAllTasks()]);
-  let migrationId = localStorage.getItem('marswalk_migration_id');
-  if(!migrationId){migrationId=crypto.randomUUID();localStorage.setItem('marswalk_migration_id',migrationId);}
-  await api('import','POST',{observations,messages,tasks,migrationId});
-  localStorage.setItem(migrationKey,'true');
-  return observations.length;
-}
-export async function getAllObservations(): Promise<ObservationRecord[]> {return (await api<ObservationRecord[]>('observations')).sort((a,b)=>new Date(b.timestamp).getTime()-new Date(a.timestamp).getTime());}
+// Demo records are scoped to this browser tab and cleared when its session ends.
+export async function migrateLegacyNotebook(): Promise<number> { return 0; }
+export async function getAllObservations(): Promise<ObservationRecord[]> {return readSession<ObservationRecord[]>(STORAGE_KEYS.observations, []).sort((a,b)=>new Date(b.timestamp).getTime()-new Date(a.timestamp).getTime());}
 export async function getObservationById(id:string): Promise<ObservationRecord | null> {return (await getAllObservations()).find(o=>o.id===id) ?? null;}
-export async function saveObservation(record:ObservationRecord): Promise<void> {await api('observations','PUT',record);}
-export async function deleteObservation(id:string): Promise<void> {await api('observations','DELETE',{ids:[id]});}
-export async function getAllMessages(): Promise<CommMessage[]> {return (await api<CommMessage[]>('messages')).sort((a,b)=>b.sentAtSimTime-a.sentAtSimTime);}
-export async function saveMessage(message:CommMessage): Promise<void> {await api('messages','PUT',message);}
-export async function deleteMessages(ids:string[]): Promise<void> {if(ids.length)await api('messages','DELETE',{ids});}
-export async function getAllTasks(): Promise<FieldTask[]> {return api<FieldTask[]>('tasks');}
-export async function saveTask(task:FieldTask): Promise<void> {await api('tasks','PUT',task);}
+export async function saveObservation(record:ObservationRecord): Promise<void> {upsertSession(STORAGE_KEYS.observations, record);}
+export async function deleteObservation(id:string): Promise<void> {removeSession<ObservationRecord>(STORAGE_KEYS.observations, [id]);}
+export async function getAllMessages(): Promise<CommMessage[]> {return readSession<CommMessage[]>(STORAGE_KEYS.messages, []).sort((a,b)=>b.sentAtSimTime-a.sentAtSimTime);}
+export async function saveMessage(message:CommMessage): Promise<void> {upsertSession(STORAGE_KEYS.messages, message);}
+export async function deleteMessages(ids:string[]): Promise<void> {if(ids.length)removeSession<CommMessage>(STORAGE_KEYS.messages, ids);}
+export async function getAllTasks(): Promise<FieldTask[]> {return readSession<FieldTask[]>(STORAGE_KEYS.tasks, []);}
+export async function saveTask(task:FieldTask): Promise<void> {upsertSession(STORAGE_KEYS.tasks, task);}
 
 export async function exportAllDataAsJSON(settings = { oneWayDelayMinutes: 5, clockSpeedMultiplier: 1 }): Promise<string> {
   const [observations, messages, tasks] = await Promise.all([
@@ -237,7 +252,9 @@ export async function importDataFromJSON(jsonString: string): Promise<ImportVali
       }
     }
 
-    await api('import','POST',parsed);
+    writeSession(STORAGE_KEYS.observations, parsed.observations as ObservationRecord[]);
+    writeSession(STORAGE_KEYS.messages, parsed.messages as CommMessage[]);
+    writeSession(STORAGE_KEYS.tasks, parsed.tasks as FieldTask[]);
 
     return {
       success: true,

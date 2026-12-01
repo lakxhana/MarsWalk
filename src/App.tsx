@@ -25,7 +25,6 @@ import {
   getAllTasks,
   saveObservation,
   saveTask,
-  saveStoredMission,
   type MissionStatusSnapshot,
   type CommMessage,
   type ObservationRecord,
@@ -74,8 +73,9 @@ export interface PersistedMissionState {
 }
 
 function readPersistedMission(): PersistedMissionState | null {
+  if (typeof sessionStorage === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(MISSION_STATE_KEY);
+    const raw = sessionStorage.getItem(MISSION_STATE_KEY);
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<PersistedMissionState>;
     if (
@@ -241,8 +241,9 @@ export default function App({initialMission,shared=false}: {initialMission?: Per
       missionBase,
     };
     missionToSave.current = snapshot;
+    if (typeof sessionStorage === 'undefined') return;
     try {
-      localStorage.setItem(MISSION_STATE_KEY, JSON.stringify(snapshot));
+      sessionStorage.setItem(MISSION_STATE_KEY, JSON.stringify(snapshot));
     } catch (error) {
       console.error('Could not persist the current mission state:', error);
     }
@@ -254,22 +255,7 @@ export default function App({initialMission,shared=false}: {initialMission?: Per
     statusUpdateIntervalSeconds,
   ]);
 
-  // Serialize SQLite checkpoints; frequent position updates cannot starve the save timer.
-  useEffect(() => {
-    if(shared)return;
-    let saving = false;
-    let previous = '';
-    const timer = setInterval(async () => {
-      if(saving || !missionToSave.current) return;
-      const snapshot = JSON.stringify(missionToSave.current);
-      if(snapshot === previous) return;
-      saving = true;
-      try {await saveStoredMission(JSON.parse(snapshot));previous=snapshot;setMissionSaveError(null);}
-      catch(error){setMissionSaveError(error instanceof Error ? error.message : 'Mission could not be saved.');}
-      finally {saving=false;}
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [shared]);
+  // The mission snapshot above is written directly to sessionStorage on every state change.
 
   const applyShared=(m:PersistedMissionState)=>{
     setSimTime(m.simTime);setCrewOperations(m.crewOperations??DEFAULT_OPERATIONS);setMissionProposal(m.missionProposal??null);
@@ -561,7 +547,7 @@ export default function App({initialMission,shared=false}: {initialMission?: Per
         MAIN CONTENT VIEW CONTAINER
       */}
       {syncError&&<div role="alert" className="field-warning">Connection interrupted · retrying</div>}
-      {(missionSaveError || storageBootstrapError) && <div role="alert" className="border-b border-amber-300 bg-amber-50 px-5 py-2 text-sm">{missionSaveError || storageBootstrapError} · Keep the database server running. <button className="underline" onClick={() => window.location.reload()}>Retry connection</button></div>}
+      {(missionSaveError || storageBootstrapError) && <div role="alert" className="border-b border-amber-300 bg-amber-50 px-5 py-2 text-sm">{missionSaveError || storageBootstrapError} · Some changes may not be saved. <button className="underline" onClick={() => window.location.reload()}>Reload</button></div>}
       
       <main className="app-view relative flex-1 w-full overflow-hidden">
         {showRestoreNotice && view === 'walk' && (

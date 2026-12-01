@@ -11,7 +11,7 @@ import RegionalMap from '../src/components/RegionalMap';
 import {namedRoute} from '../src/lib/jezeroRoutes';
 import type {CommMessage} from '../src/lib/storage';
 const data=new Map<string,string>();
-Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>data.set(k,v)}});
+Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>data.set(k,v)}});
 const timers=new Map<number,()=>void>();let timerId=0;
 Object.assign(globalThis,{setInterval:(fn:()=>void)=>{timers.set(++timerId,fn);return timerId;},clearInterval:(id:number)=>timers.delete(id)});
 const packets=new Map<string,CommMessage>();
