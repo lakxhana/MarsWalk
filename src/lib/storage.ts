@@ -1,5 +1,4 @@
 const STORAGE_KEYS = {
-  mission: 'marswalk_demo_mission_v1',
   observations: 'marswalk_demo_observations_v1',
   messages: 'marswalk_demo_messages_v1',
   tasks: 'marswalk_demo_tasks_v1',
@@ -32,10 +31,8 @@ function removeSession<T extends { id: string }>(key: string, ids: string[]): vo
   const removed = new Set(ids);
   writeSession(key, readSession<T[]>(key, []).filter(record => !removed.has(record.id)));
 }
-// Shared mission API persistence
-// Stores scientific observations, delayed communication messages, and field tasks.
-// Safely migrates existing localStorage entries without deletion.
-// Provides validated JSON import / export and explicit error handling.
+// Session-scoped demo records for observations, delayed messages, and field tasks.
+// Provides validated JSON import / export without a server or database.
 //
 // Note: Archival NASA images and orbital HiRISE tiles require network connectivity on first fetch.
 
@@ -175,8 +172,6 @@ export interface ExportDataPayload {
 }
 
 // Demo records are scoped to this browser tab and cleared when its session ends.
-export const getStoredMission = async <T,>(): Promise<T | null> => readSession<T | null>(STORAGE_KEYS.mission, null);
-export const saveStoredMission = async (value: unknown): Promise<void> => writeSession(STORAGE_KEYS.mission, value);
 export async function migrateLegacyNotebook(): Promise<number> { return 0; }
 export async function getAllObservations(): Promise<ObservationRecord[]> {return readSession<ObservationRecord[]>(STORAGE_KEYS.observations, []).sort((a,b)=>new Date(b.timestamp).getTime()-new Date(a.timestamp).getTime());}
 export async function getObservationById(id:string): Promise<ObservationRecord | null> {return (await getAllObservations()).find(o=>o.id===id) ?? null;}
